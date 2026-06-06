@@ -1,0 +1,1 @@
+export const kategoriList = ['Infrastruktur', 'Kebersihan Lingkungan', 'Keamanan dan Ketertiban', 'Bencana dan Darurat', 'Pelayanan Publik', 'Kesehatan Masyarakat', 'Pendidikan', 'Transportasi', 'Sosial dan Kesejahteraan', 'Utilitas Umum'];
