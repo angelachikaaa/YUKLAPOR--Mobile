@@ -4,7 +4,7 @@ import React, { useState, useRef } from 'react';
 import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, ScrollView, Text, TextInput, TouchableOpacity, View, Animated } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 
-const API_BASE_URL = 'http://localhost:8080/api';
+const API_BASE_URL = process.env.EXPO_PUBLIC_API_URL || 'http://localhost:8080/api';
 
 export default function LoginScreen() {
   const [email, setEmail] = useState('');
@@ -57,7 +57,7 @@ export default function LoginScreen() {
 
       // CEK: HANYA USER BIASA YANG BOLEH LOGIN DI SINI
       if (role === 'admin' || role === 'super_admin') {
-        Alert.alert('Akses Ditolak', 'Admin/Super Admin tidak dapat login melalui aplikasi ini. Silakan gunakan web dashboard.');
+        Alert.alert('Akses Ditolak', 'Admin tidak dapat login melalui aplikasi ini.');
         setLoading(false);
         return;
       }
@@ -73,9 +73,6 @@ export default function LoginScreen() {
       await AsyncStorage.setItem('token', token);
       await AsyncStorage.setItem('role', role);
       await AsyncStorage.setItem('user', JSON.stringify(data.user));
-
-      console.log('Login berhasil! Role:', role);
-      console.log('Token tersimpan:', token.substring(0, 20) + '...');
 
       // Redirect ke homepage user
       router.replace('/homepage');
@@ -101,8 +98,8 @@ export default function LoginScreen() {
             <View className="w-16 h-16 bg-gradient-to-br from-pink-400 to-pink-500 rounded-2xl items-center justify-center mb-3 shadow-md shadow-pink-200">
               <Feather name="user" size={28} color="#ffffff" />
             </View>
-            <Text className="text-2xl font-bold text-slate-800 tracking-tight">Masuk sebagai User</Text>
-            <Text className="text-sm text-pink-400 mt-1">Akses untuk pengguna biasa</Text>
+            <Text className="text-2xl font-bold text-slate-800 tracking-tight">Selamat datang</Text>
+            <Text className="text-sm text-pink-400 mt-1">Masuk ke akun Anda</Text>
           </View>
 
           {/* Email Field */}
@@ -149,11 +146,6 @@ export default function LoginScreen() {
             </View>
           </View>
 
-          {/* Forgot Password */}
-          <TouchableOpacity onPress={() => Alert.alert('Info', 'Fitur lupa password akan segera hadir')} activeOpacity={0.7} className="items-end mb-4" disabled={loading}>
-            <Text className="text-xs text-pink-400">Lupa password?</Text>
-          </TouchableOpacity>
-
           {/* Tombol Masuk */}
           <Animated.View style={{ transform: [{ scale: scaleAnim }] }}>
             <TouchableOpacity className={`bg-pink-500 rounded-xl py-3.5 items-center shadow-md shadow-pink-200 ${loading ? 'opacity-60' : ''}`} onPress={handleLogin} disabled={loading} activeOpacity={0.85}>
@@ -175,20 +167,6 @@ export default function LoginScreen() {
               <Text className="text-xs font-bold text-pink-500">Daftar sekarang</Text>
             </TouchableOpacity>
           </View>
-
-          {/* Pemisah */}
-          <View className="flex-row items-center my-4">
-            <View className="flex-1 h-px bg-pink-100" />
-            <Text className="text-xs text-pink-300 mx-3">atau</Text>
-            <View className="flex-1 h-px bg-pink-100" />
-          </View>
-
-          {/* Link untuk Admin Login */}
-          <TouchableOpacity onPress={() => Alert.alert('Info', 'Admin harus login melalui web dashboard')} activeOpacity={0.7} className="items-center">
-            <Text className="text-xs text-pink-400">
-              Login sebagai Admin? <Text className="text-pink-500 font-bold">Klik di sini</Text>
-            </Text>
-          </TouchableOpacity>
         </View>
       </ScrollView>
     </KeyboardAvoidingView>

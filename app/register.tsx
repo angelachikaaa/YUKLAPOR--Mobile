@@ -7,7 +7,7 @@ import { Feather } from '@expo/vector-icons';
 
 // ─── Config ───────────────────────────────────────────────────────────────────
 
-const BASE_URL = 'http://localhost:8080/api'; // ← ganti dengan URL API Anda
+const BASE_URL = process.env.EXPO_PUBLIC_API_URL || 'http://localhost:8080/api';
 
 // ─── Icons (Feather) ─────────────────────────────────────────────────────────
 

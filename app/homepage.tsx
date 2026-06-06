@@ -1,11 +1,16 @@
 import React, { useEffect, useState, useCallback } from 'react';
-import { ActivityIndicator, Image, SafeAreaView, ScrollView, StatusBar, Text, TouchableOpacity, View, Alert } from 'react-native';
+import { ActivityIndicator, Image, ScrollView, StatusBar, Text, TouchableOpacity, View, Alert, RefreshControl } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useRouter } from 'expo-router';
+import { useRouter, useFocusEffect } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
 
 // ─── Config ───────────────────────────────────────────────────────────────────
-const BASE_URL = 'http://localhost:8080/api';
+// GANTI DENGAN IP KOMPUTER ANDA!
+// Untuk Android Emulator: 10.0.2.2
+// Untuk iOS Simulator: localhost
+// Untuk device fisik: IP komputer (contoh: 192.168.100.9)
+const BASE_URL = 'http://localhost:3000/api';
 
 // ─── fetch helper dengan JWT ──────────────────────────────────────────────────
 async function apiFetch<T>(path: string, options: RequestInit = {}): Promise<T> {
@@ -21,6 +26,7 @@ async function apiFetch<T>(path: string, options: RequestInit = {}): Promise<T> 
 
   if (res.status === 401) {
     await AsyncStorage.multiRemove(['token', 'user']);
+    throw new Error('Sesi Anda telah berakhir. Silakan login kembali.');
   }
 
   if (!res.ok) {
@@ -63,31 +69,21 @@ interface Laporan {
   username?: string;
   lokasi?: string;
   user_id?: string | number;
+  created_at?: string;
 }
 
 interface User {
   id: string | number;
   username: string;
   email?: string;
+  role?: string;
 }
 
 // ─── Status timeline config ───────────────────────────────────────────────────
 const STATUS_STEPS = [
-  {
-    key: 'pending',
-    label: 'Laporan Dikirim',
-    desc: 'Laporan Anda telah berhasil diterima sistem',
-  },
-  {
-    key: 'diproses',
-    label: 'Sedang Diproses',
-    desc: 'Admin sedang meninjau dan menangani laporan Anda',
-  },
-  {
-    key: 'selesai',
-    label: 'Selesai',
-    desc: 'Laporan Anda telah berhasil ditangani',
-  },
+  { key: 'pending', label: 'Laporan Dikirim', desc: 'Laporan Anda telah berhasil diterima sistem' },
+  { key: 'diproses', label: 'Sedang Diproses', desc: 'Admin sedang meninjau dan menangani laporan Anda' },
+  { key: 'selesai', label: 'Selesai', desc: 'Laporan Anda telah berhasil ditangani' },
 ];
 
 function getStepIndex(status: string) {
@@ -97,7 +93,6 @@ function getStepIndex(status: string) {
   return 0;
 }
 
-// ─── Helpers ──────────────────────────────────────────────────────────────────
 function statusBadgeClass(status: string) {
   if (status === 'selesai') return { bg: 'bg-green-50 border border-green-200', text: 'text-green-700' };
   if (status === 'diproses') return { bg: 'bg-blue-50 border border-blue-200', text: 'text-blue-700' };
@@ -117,11 +112,7 @@ function statusLabel(status: string) {
 }
 
 // ─── LaporanTracking ──────────────────────────────────────────────────────────
-interface LaporanTrackingProps {
-  laporan: Laporan[];
-}
-
-function LaporanTracking({ laporan }: LaporanTrackingProps) {
+function LaporanTracking({ laporan }: { laporan: Laporan[] }) {
   const router = useRouter();
   const [expanded, setExpanded] = useState<string | null>(null);
 
@@ -149,7 +140,6 @@ function LaporanTracking({ laporan }: LaporanTrackingProps) {
 
         return (
           <View key={lap.id} className={`border rounded-2xl overflow-hidden bg-white ${isCompleted ? 'border-green-200' : 'border-pink-100'}`}>
-            {/* Header row */}
             <TouchableOpacity className="flex-row items-center justify-between px-4 py-3" onPress={() => setExpanded(isOpen ? null : lap.id)} activeOpacity={0.7}>
               <View className="flex-row items-center gap-3 flex-1 min-w-0">
                 <View className={`w-2.5 h-2.5 rounded-full flex-shrink-0 ${statusDotClass(lap.status)}`} />
@@ -163,7 +153,6 @@ function LaporanTracking({ laporan }: LaporanTrackingProps) {
                   <Text className="text-xs text-pink-400">{lap.kategori || 'Tanpa Kategori'}</Text>
                 </View>
               </View>
-
               <View className="flex-row items-center gap-2 flex-shrink-0 ml-3">
                 <View className={`rounded-full px-2.5 py-1 ${badge.bg}`}>
                   <Text className={`text-xs font-bold ${badge.text}`}>{statusLabel(lap.status)}</Text>
@@ -172,28 +161,22 @@ function LaporanTracking({ laporan }: LaporanTrackingProps) {
               </View>
             </TouchableOpacity>
 
-            {/* Timeline expand */}
             {isOpen && (
               <View className="px-4 pb-4 border-t border-pink-50">
-                {/* Progress bar */}
                 <View className="flex-row gap-1 my-4">
                   {STATUS_STEPS.map((step, i) => (
                     <View key={step.key} className={`flex-1 h-1.5 rounded-full ${i <= stepIndex ? 'bg-pink-400' : 'bg-pink-100'}`} />
                   ))}
                 </View>
-
-                {/* Steps */}
                 <View className="gap-3">
                   {STATUS_STEPS.map((step, i) => {
                     const isDone = i < stepIndex;
                     const isCurrent = i === stepIndex;
-
                     return (
                       <View key={step.key} className="flex-row items-start gap-3">
                         <View className={`w-8 h-8 rounded-full items-center justify-center flex-shrink-0 ${isDone ? 'bg-green-100' : isCurrent ? 'bg-pink-500' : 'bg-pink-50'}`}>
-                          {isDone ? <Feather name="check" size={16} color="#10b981" /> : isCurrent ? <View className={`w-2 h-2 rounded-full bg-white`} /> : <View className={`w-2 h-2 rounded-full bg-pink-200`} />}
+                          {isDone ? <Feather name="check" size={16} color="#10b981" /> : isCurrent ? <View className="w-2 h-2 rounded-full bg-white" /> : <View className="w-2 h-2 rounded-full bg-pink-200" />}
                         </View>
-
                         <View className="flex-1 pt-0.5">
                           <View className="flex-row items-center gap-2 flex-wrap">
                             <Text className={`text-sm font-semibold ${isDone ? 'text-green-600' : isCurrent ? 'text-pink-700' : 'text-pink-200'}`}>{step.label}</Text>
@@ -209,7 +192,6 @@ function LaporanTracking({ laporan }: LaporanTrackingProps) {
                     );
                   })}
                 </View>
-
                 <TouchableOpacity className="mt-4 flex-row items-center justify-center gap-2 w-full py-2 rounded-xl border border-pink-200" onPress={() => router.push({ pathname: '/detaillaporan', params: { id: lap.id } })}>
                   <Text className="text-pink-500 text-xs font-semibold">Lihat Detail Laporan</Text>
                   <Feather name="arrow-right" size={12} color="#ec4899" />
@@ -263,52 +245,76 @@ function ProfileSection({ user, onLogout }: { user: User | null; onLogout: () =>
 export default function HomePage() {
   const router = useRouter();
   const [user, setUser] = useState<User | null>(null);
-  const [userLoaded, setUserLoaded] = useState(false);
   const [stats, setStats] = useState({ total: 0, proses: 0, selesai: 0 });
   const [myLaporan, setMyLaporan] = useState<Laporan[]>([]);
   const [laporanList, setLaporanList] = useState<Laporan[]>([]);
   const [loadingLaporan, setLoadingLaporan] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [selectedKategori, setSelectedKategori] = useState('Semua');
   const [error, setError] = useState<string | null>(null);
 
-  // Muat user dari storage saat pertama kali
+  // Load user data
   useEffect(() => {
-    (async () => {
-      const stored = await AsyncStorage.getItem('user');
-      if (stored) setUser(JSON.parse(stored));
-      setUserLoaded(true);
-    })();
+    loadUser();
   }, []);
 
-  const fetchLaporan = useCallback(async () => {
+  const loadUser = async () => {
+    try {
+      const stored = await AsyncStorage.getItem('user');
+      if (stored) {
+        setUser(JSON.parse(stored));
+      }
+      fetchLaporan();
+    } catch (error) {
+      console.error('Load user error:', error);
+    }
+  };
+
+  const fetchLaporan = async () => {
     try {
       setLoadingLaporan(true);
       setError(null);
 
       const allData = await laporanApi.getAll();
-
       setLaporanList(allData);
 
-      const laporanUser = allData.filter((l) => String(l.user_id) === String(user?.id));
+      const stored = await AsyncStorage.getItem('user');
+      const currentUser = stored ? JSON.parse(stored) : null;
 
-      setMyLaporan(laporanUser);
-      setStats({
-        total: laporanUser.length,
-        proses: laporanUser.filter((l) => l.status === 'diproses').length,
-        selesai: laporanUser.filter((l) => l.status === 'selesai').length,
-      });
+      if (currentUser) {
+        const laporanUser = allData.filter((l) => String(l.user_id) === String(currentUser.id));
+        setMyLaporan(laporanUser);
+        setStats({
+          total: laporanUser.length,
+          proses: laporanUser.filter((l) => l.status === 'diproses').length,
+          selesai: laporanUser.filter((l) => l.status === 'selesai').length,
+        });
+      }
     } catch (err: any) {
       const msg = err?.message || 'Gagal memuat data. Periksa koneksi Anda.';
       setError(msg);
       console.error('[fetchLaporan]', err);
+
+      if (err?.message?.includes('Sesi Anda telah berakhir')) {
+        router.replace('/login');
+      }
     } finally {
       setLoadingLaporan(false);
+      setRefreshing(false);
     }
-  }, [user?.id]);
+  };
 
-  useEffect(() => {
-    if (userLoaded) fetchLaporan();
-  }, [userLoaded, fetchLaporan]);
+  const onRefresh = () => {
+    setRefreshing(true);
+    fetchLaporan();
+  };
+
+  // Refresh data when screen comes into focus
+  useFocusEffect(
+    useCallback(() => {
+      fetchLaporan();
+    }, []),
+  );
 
   const handleLogout = async () => {
     Alert.alert('Konfirmasi Logout', 'Apakah Anda yakin ingin keluar?', [
@@ -326,51 +332,14 @@ export default function HomePage() {
 
   const filteredLaporan = selectedKategori === 'Semua' ? laporanList : laporanList.filter((lap) => lap.kategori?.toLowerCase() === selectedKategori.toLowerCase());
 
-  const steps = [
-    {
-      num: '1',
-      title: 'Buat Laporan',
-      desc: 'Isi formulir laporan dengan lengkap — judul, kategori, dan deskripsi kejadian.',
-    },
-    {
-      num: '2',
-      title: 'Laporan Diproses',
-      desc: 'Tim admin akan meninjau dan memproses laporan Anda secepatnya.',
-    },
-    {
-      num: '3',
-      title: 'Pantau Status',
-      desc: 'Lacak perkembangan laporan Anda secara real-time.',
-    },
-  ];
-
-  const features = [
-    {
-      title: 'Mudah Digunakan',
-      desc: 'Antarmuka yang sederhana dan intuitif untuk semua kalangan.',
-    },
-    {
-      title: 'Aman & Terpercaya',
-      desc: 'Data laporan Anda dijaga dengan keamanan tingkat tinggi.',
-    },
-    {
-      title: 'Notifikasi Real-time',
-      desc: 'Dapatkan update status laporan langsung ke akun Anda.',
-    },
-    {
-      title: 'Lacak Progres',
-      desc: 'Pantau setiap tahapan proses laporan secara transparan.',
-    },
-  ];
-
   const allKategori = ['Semua', ...kategoriList];
 
   return (
     <SafeAreaView className="flex-1 bg-pink-50">
       <StatusBar barStyle="dark-content" backgroundColor="#fce7f3" />
-      <ScrollView className="flex-1" showsVerticalScrollIndicator={false} contentContainerStyle={{ flexGrow: 1 }}>
+      <ScrollView className="flex-1" showsVerticalScrollIndicator={false} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={['#ec4899']} tintColor="#ec4899" />}>
         <View className="flex-1">
-          {/* ── Hero ── */}
+          {/* Hero Section */}
           <View className="bg-pink-100 border-b border-pink-200 px-5 pt-8 pb-7 gap-4">
             <View className="flex-row justify-between items-center">
               <View className="self-start bg-pink-200 rounded-full px-3 py-1">
@@ -412,7 +381,7 @@ export default function HomePage() {
             </View>
           </View>
 
-          {/* ── Tracking Laporan Saya ── */}
+          {/* Tracking Laporan Saya */}
           <View className="px-4 py-8">
             <View className="flex-row justify-between items-start mb-6">
               <View className="flex-1 mr-3">
@@ -422,22 +391,22 @@ export default function HomePage() {
                 <Text className="text-2xl font-bold text-pink-800">Status Laporan Saya</Text>
                 <Text className="text-sm text-pink-400 mt-1">Pantau proses laporan Anda seperti tracking paket</Text>
               </View>
-              <TouchableOpacity className="bg-pink-500 px-4 py-2.5 rounded-xl shadow-sm flex-shrink-0" onPress={() => router.push('/laporan')}>
+              <TouchableOpacity className="bg-pink-500 px-4 py-2.5 rounded-xl shadow-sm" onPress={() => router.push('/laporan')}>
                 <Feather name="plus" size={14} color="#ffffff" />
               </TouchableOpacity>
             </View>
 
-            <View className="bg-white rounded-3xl border border-pink-100 shadow-sm p-5">{loadingLaporan ? <ActivityIndicator color="#ec4899" className="py-8" /> : <LaporanTracking laporan={myLaporan} />}</View>
+            <View className="bg-white rounded-3xl border border-pink-100 shadow-sm p-5">{loadingLaporan && !refreshing ? <ActivityIndicator color="#ec4899" className="py-8" /> : <LaporanTracking laporan={myLaporan} />}</View>
           </View>
 
-          {/* ── Laporan Terbaru ── */}
+          {/* Laporan Terbaru */}
           <View className="px-4 pb-8">
             <View className="flex-row justify-between items-start mb-4">
               <View className="flex-1 mr-3">
                 <Text className="text-2xl font-bold text-pink-800">Laporan Terbaru</Text>
                 <Text className="text-sm text-pink-400">Lihat laporan yang dibuat pengguna lain</Text>
               </View>
-              <TouchableOpacity className="bg-pink-500 px-4 py-2.5 rounded-xl shadow-sm flex-shrink-0" onPress={() => router.push('/laporan')}>
+              <TouchableOpacity className="bg-pink-500 px-4 py-2.5 rounded-xl shadow-sm" onPress={() => router.push('/laporan')}>
                 <Feather name="plus" size={14} color="#ffffff" />
               </TouchableOpacity>
             </View>
@@ -462,7 +431,7 @@ export default function HomePage() {
             )}
 
             {/* Laporan list */}
-            {loadingLaporan ? (
+            {loadingLaporan && !refreshing ? (
               <ActivityIndicator color="#ec4899" className="mt-6" />
             ) : filteredLaporan.length === 0 ? (
               <View className="items-center py-8">
@@ -519,7 +488,7 @@ export default function HomePage() {
             )}
           </View>
 
-          {/* ── Cara Kerja ── */}
+          {/* Cara Kerja */}
           <View className="px-4 pb-8">
             <View className="items-center mb-8">
               <Text className="text-pink-500 text-xs font-bold uppercase tracking-widest mb-1">Cara Kerja</Text>
@@ -528,22 +497,25 @@ export default function HomePage() {
               <View className="w-16 h-0.5 bg-pink-300 rounded-full mt-3" />
             </View>
             <View className="gap-4">
-              {steps.map((step, i) => (
+              {[
+                { num: '1', title: 'Buat Laporan', desc: 'Isi formulir laporan dengan lengkap — judul, kategori, dan deskripsi kejadian.' },
+                { num: '2', title: 'Laporan Diproses', desc: 'Tim admin akan meninjau dan memproses laporan Anda secepatnya.' },
+                { num: '3', title: 'Pantau Status', desc: 'Lacak perkembangan laporan Anda secara real-time.' },
+              ].map((step) => (
                 <View key={step.num} className="relative bg-white rounded-2xl border border-pink-100 shadow-sm p-5 flex-row items-start gap-4">
-                  <View className="w-11 h-11 rounded-xl bg-pink-400 items-center justify-center flex-shrink-0">
+                  <View className="w-11 h-11 rounded-xl bg-pink-400 items-center justify-center">
                     <Text className="text-xl font-bold text-white">{step.num}</Text>
                   </View>
                   <View className="flex-1">
                     <Text className="text-sm font-bold text-pink-800 mb-1">{step.title}</Text>
                     <Text className="text-xs text-pink-400 leading-relaxed">{step.desc}</Text>
                   </View>
-                  <Text className="absolute top-4 right-4 text-3xl font-black text-pink-100 select-none">{step.num}</Text>
                 </View>
               ))}
             </View>
           </View>
 
-          {/* ── Features ── */}
+          {/* Features */}
           <View className="bg-white border-y border-pink-100 py-10 px-4">
             <View className="items-center mb-8">
               <Text className="text-pink-500 text-xs font-bold uppercase tracking-widest mb-1">Keunggulan</Text>
@@ -551,7 +523,12 @@ export default function HomePage() {
               <View className="w-16 h-0.5 bg-pink-300 rounded-full mt-3" />
             </View>
             <View className="flex-row flex-wrap gap-4">
-              {features.map((f) => (
+              {[
+                { title: 'Mudah Digunakan', desc: 'Antarmuka yang sederhana dan intuitif untuk semua kalangan.' },
+                { title: 'Aman & Terpercaya', desc: 'Data laporan Anda dijaga dengan keamanan tingkat tinggi.' },
+                { title: 'Notifikasi Real-time', desc: 'Dapatkan update status laporan langsung ke akun Anda.' },
+                { title: 'Lacak Progres', desc: 'Pantau setiap tahapan proses laporan secara transparan.' },
+              ].map((f) => (
                 <View key={f.title} className="flex-1 min-w-[45%] border border-pink-100 rounded-2xl p-4 gap-2">
                   <Text className="text-sm font-bold text-pink-800">{f.title}</Text>
                   <Text className="text-xs text-pink-400 leading-relaxed">{f.desc}</Text>
@@ -561,14 +538,14 @@ export default function HomePage() {
           </View>
         </View>
 
-        {/* ── Footer ── */}
+        {/* Footer */}
         <View className="border-t border-pink-100 bg-white px-5 py-4">
           <View className="flex-row items-center justify-between">
             <View className="flex-row items-center gap-2">
               <Feather name="file-text" size={16} color="#ec4899" />
               <Text className="text-sm font-bold text-pink-500">YUKLapor!</Text>
             </View>
-            <Text className="text-xs text-pink-300">© {new Date().getFullYear()} YUKLapor!</Text>
+            <Text className="text-xs text-pink-300">©️ {new Date().getFullYear()} YUKLapor!</Text>
           </View>
         </View>
       </ScrollView>

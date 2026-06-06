@@ -40,7 +40,7 @@ type DetailLaporanRouteProp = RouteProp<RootStackParamList, 'DetailLaporan'>;
 type DetailLaporanNavigationProp = NativeStackNavigationProp<RootStackParamList, 'DetailLaporan'>;
 
 // ─── Konfigurasi BASE_URL ─────────────────────────────────────────────────────
-const BASE_URL = 'http://localhost:8080/api';
+const BASE_URL = process.env.EXPO_PUBLIC_API_URL || 'http://localhost:8080/api';
 
 // ─── Icons (Feather) ─────────────────────────────────────────────────────────
 const IconBack = () => <Feather name="chevron-left" size={20} color="#ec4899" />;
